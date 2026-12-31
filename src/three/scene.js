@@ -29,15 +29,20 @@ const STATES = {
 
 const ORDER = ['hero', 'overview', 'features', 'explode', 'config', 'specs'];
 
-/* Phone-framed states (<900px): composed for a narrow portrait viewport —
-   copy owns the top, the product owns the bottom. */
+/* Phone rig (<900px): ONE fixed framing for the whole page.
+   The meter keeps the same size and the same spot on screen (no zoom in /
+   zoom out, no jumps) and only turns as you scroll — a persistent backdrop
+   object, Wondermakers-style. Section content is laid out around that slot:
+   on a 390×844 viewport the product lives in the band y≈515→780, i.e. below
+   the hero CTA row and above the ticker. */
+const MOBILE_RIG = { cam: [0, 0, 11.66], look: [0, 0, 0], model: [-0.05, -2.67, 0] };
 const MOBILE_STATES = {
-  hero:     { cam: [0.3, 1.0, 8.4],   look: [0.2, 0.2, 0],    model: [0.5, -1.62, 0],  rotY: -0.45 },
-  overview: { cam: [0.5, 1.25, 8.8],  look: [0.35, 0.5, 0],   model: [0.55, -0.35, 0], rotY: 0.55 },
-  features: { cam: [-0.5, 1.05, 8.4], look: [-0.4, 0.5, 0],   model: [-0.5, -0.15, 0], rotY: 0.18 },
-  explode:  { cam: [0.3, 1.6, 10.6],  look: [0.3, 1.1, 0],    model: [0.35, 0.5, 0],   rotY: -0.25 },
-  config:   { cam: [0.55, 1.2, 8.8],  look: [0.5, 0.6, 0],    model: [0.6, 0.25, 0],   rotY: 1.05 },
-  specs:    { cam: [0, 1.7, 10.0],    look: [0, 0.9, 0],      model: [0, 0.45, -2.4],  rotY: 2.2 },
+  hero:     { ...MOBILE_RIG, rotY: -0.45 },
+  overview: { ...MOBILE_RIG, rotY: 0.55 },
+  features: { ...MOBILE_RIG, rotY: 0.18 },
+  explode:  { ...MOBILE_RIG, rotY: -0.25 },
+  config:   { ...MOBILE_RIG, rotY: 1.05 },
+  specs:    { ...MOBILE_RIG, rotY: 2.2 },
 };
 
 const lerpArr = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -200,23 +205,46 @@ export function initScene() {
     });
   }
 
-  /* feature card ↔ hotspot sync */
-  document.querySelectorAll('.feature-card').forEach((card, i) => {
-    ScrollTrigger.create({
-      trigger: card,
-      start: 'top 72%',
-      end: 'bottom 40%',
-      onToggle: (self) => {
-        card.classList.toggle('is-active', self.isActive);
-        hotspotEls[i]?.classList.toggle('is-active', self.isActive);
-      },
+  /* feature card ↔ hotspot sync (desktop reading band) */
+  const featureCards = [...document.querySelectorAll('.feature-card')];
+  if (window.innerWidth >= 900) {
+    featureCards.forEach((card, i) => {
+      ScrollTrigger.create({
+        trigger: card,
+        start: 'top 72%',
+        end: 'bottom 40%',
+        onToggle: (self) => {
+          card.classList.toggle('is-active', self.isActive);
+          hotspotEls[i]?.classList.toggle('is-active', self.isActive);
+        },
+      });
     });
-  });
+  }
+  /* phones: cards stack sticky under the nav — the front card at the reading
+     line (45% of the viewport) is the active one. Driven from the tick loop so
+     it is always right, even if ScrollTrigger measured mid-stick. */
+  let mobileActiveCard = -1;
+  const updateMobileCard = () => {
+    const line = window.innerHeight * 0.45;
+    let active = -1;
+    for (let i = 0; i < featureCards.length; i++) {
+      if (featureCards[i].getBoundingClientRect().top <= line) active = i;
+    }
+    if (active === mobileActiveCard) return;
+    mobileActiveCard = active;
+    featureCards.forEach((card, i) => card.classList.toggle('is-active', i === active));
+  };
 
   const proj = new THREE.Vector3();
 
-  /* ── Canvas fade before solid sections ─────── */
-  let renderOn = true;
+  /* ── Canvas visibility pipeline ──────────────
+     One place decides how visible the stage is:
+       sectionFade → 0 as the solid services section takes over
+       ghostFade   → ~0.22 behind the specs counters (dimmed product, legible numbers)
+       headFade    → phones: 0 while a bare section heading crosses the product band */
+  let sectionFade = 1;
+  let headFade = 1;
+  let lastOpacity = -1;
   const servicesEl = document.querySelector('.services');
   if (servicesEl) {
     ScrollTrigger.create({
@@ -224,23 +252,58 @@ export function initScene() {
       start: 'top 95%',
       end: 'top 45%',
       scrub: true,
+      onUpdate: (self) => { sectionFade = 1 - self.progress; },
+    });
+  }
+  /* desktop: the stage dims progressively as the specs grid scrolls over it.
+     phones: the dim is tied to the specs heading entering the product band —
+     the meter ghosts out right before the heading would sit on top of it. */
+  let ghostFade = 1;
+  const specsGrid = document.querySelector('.specs__grid');
+  if (specsGrid) {
+    ScrollTrigger.create({
+      trigger: specsGrid,
+      start: 'top 92%',
+      end: 'top 42%',
+      scrub: true,
       onUpdate: (self) => {
-        canvas.style.opacity = String(1 - self.progress);
-        renderOn = self.progress < 0.999; /* stop drawing once the canvas is invisible */
+        if (window.innerWidth >= 900) ghostFade = 1 - 0.78 * self.progress;
       },
     });
   }
+  const specsHead = document.querySelector('#specs .section-head');
+  if (specsHead) {
+    ScrollTrigger.create({
+      trigger: specsHead,
+      start: 'top 96%',
+      end: 'top 84%',
+      scrub: true,
+      onUpdate: (self) => {
+        if (window.innerWidth < 900) ghostFade = 1 - 0.78 * self.progress;
+      },
+    });
+  }
+  /* phones: the parked model yields to plain text. Opaque cards/lists cover the
+     band themselves, but a bare heading would sit on top of the product — so
+     while any heading from the transparent sections crosses the band the
+     canvas fades out. (The specs heading is handled by the ghost fade instead.) */
+  const headBlocks = [...document.querySelectorAll(
+    '#overview .section-head, #features .section-head, #explode .section-head, #configurator .section-head'
+  )];
 
-  /* ── Pointer parallax ──────────────────────── */
+  /* ── Pointer parallax (fine pointers only — touch drags must not wobble the rig) ── */
   const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
-  window.addEventListener('pointermove', (e) => {
-    mouse.tx = (e.clientX / window.innerWidth - 0.5) * 2;
-    mouse.ty = (e.clientY / window.innerHeight - 0.5) * 2;
-  }, { passive: true });
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    window.addEventListener('pointermove', (e) => {
+      mouse.tx = (e.clientX / window.innerWidth - 0.5) * 2;
+      mouse.ty = (e.clientY / window.innerHeight - 0.5) * 2;
+    }, { passive: true });
+  }
 
   /* ── Explode application ───────────────────── */
   const partList = Object.values(parts);
-  const EXPLODE_SPREAD = 0.82;
+  /* narrower spread on phones so the parts stay inside the slim frame */
+  const explodeSpread = () => (window.innerWidth < 900 ? 0.26 : 0.82);
   const tmp = new THREE.Vector3();
 
   /* ── Render loop ───────────────────────────── */
@@ -275,7 +338,7 @@ export function initScene() {
     partList.forEach(({ group, meshes }) => {
       group.position.set(0, 0, 0);
       meshes.forEach(({ mesh, dir }) => {
-        tmp.copy(dir).multiplyScalar(ex * EXPLODE_SPREAD);
+        tmp.copy(dir).multiplyScalar(ex * explodeSpread());
         mesh.position.copy(tmp.add(basePos(mesh)));
       });
     });
@@ -296,6 +359,26 @@ export function initScene() {
 
     dust.rotation.y = t * 0.012;
 
+    if (window.innerWidth < 900) {
+      updateMobileCard();
+      const bandTop = window.innerHeight * 0.58;
+      const bandBot = window.innerHeight * 0.94;
+      let headTarget = 1;
+      for (let i = 0; i < headBlocks.length; i++) {
+        const r = headBlocks[i].getBoundingClientRect();
+        if (r.bottom > bandTop && r.top < bandBot) { headTarget = 0; break; }
+      }
+      headFade = damp(headFade, headTarget, 7, dt);
+    } else {
+      headFade = 1;
+    }
+
+    /* single place that owns canvas visibility + the render gate */
+    const vis = sectionFade * ghostFade * headFade;
+    const op = Math.round(vis * 100) / 100;
+    if (op !== lastOpacity) { canvas.style.opacity = String(op); lastOpacity = op; }
+    if (vis > 0.01) renderer.render(scene, camera);
+
     // hotspots projection
     if (hotspotsVisible) {
       const w = window.innerWidth, h = window.innerHeight;
@@ -310,8 +393,6 @@ export function initScene() {
         el.style.visibility = proj.z > 1 ? 'hidden' : 'visible';
       });
     }
-
-    if (renderOn) renderer.render(scene, camera);
   }
 
   /* base-position helper (memoised on mesh) */
@@ -344,6 +425,11 @@ export function initScene() {
     steel: 0x9aa6b8,
   };
 
+  /* dev-only introspection hook (stripped from production builds) */
+  if (import.meta.env.DEV) {
+    window.__stage = { scene, camera, root, meter, target, current, explodeTarget, explodeSpread };
+  }
+
   return {
     setFinish(name) {
       const c = new THREE.Color(FINISHES[name] ?? FINISHES.navy);
@@ -351,7 +437,10 @@ export function initScene() {
       gsap.to(mats.shell, { metalness: name === 'steel' ? 0.95 : 0.55, roughness: name === 'steel' ? 0.22 : 0.32, duration: 0.8 });
     },
     setSize(scale) {
-      gsap.to(root.scale, { x: scale, y: scale, z: scale, duration: 0.9, ease: 'power3.out' });
+      /* phones: the product lives in a fixed slot (no zoom in / out). Damp the
+         DN50 growth so the larger body still fits between list and ticker. */
+      const s = window.innerWidth < 900 ? 1 + (scale - 1) * 0.45 : scale;
+      gsap.to(root.scale, { x: s, y: s, z: s, duration: 0.9, ease: 'power3.out' });
     },
     refresh: () => ScrollTrigger.refresh(),
   };

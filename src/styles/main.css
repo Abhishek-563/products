@@ -567,6 +567,23 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
   /* cards are full-width here — projected dots would only land behind them */
   .hotspot { display: none; }
 
+  /* ── Fixed-stage layout ──────────────────────
+     The meter is a parked backdrop object in the band y≈515→780 of the
+     viewport (see MOBILE_RIG in scene.js) — it only rotates with scroll.
+     Every panel therefore gets a SOLID fill: nothing bleeds through, and
+     the product shows in the open space around the copy. */
+  .note,
+  .feature-card,
+  .configurator__panel {
+    background: linear-gradient(180deg, #131f39 0%, #0f1930 100%);
+  }
+
+  /* ── Section headings — one size on phones ── */
+  .display,
+  .explode .display,
+  .configurator .display { font-size: 2.5rem; }
+  .display em { white-space: nowrap; }
+
   /* hero — copy up top, product shot lives below it */
   .hero { padding-top: clamp(96px, 13vh, 130px); }
   .hero__title { font-size: clamp(2.9rem, 13.5vw, 5rem); }
@@ -574,47 +591,130 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
   .hero__foot { gap: 18px; margin-top: 26px; }
   .hero__foot .btn { padding: 13px 24px; font-size: 0.7rem; }
 
-  /* explode — glass list so the parts never eat the text */
-  .explode__sticky { padding-top: 84px; padding-bottom: 30px; }
-  .explode .display { font-size: clamp(2rem, 7.6vw, 2.9rem); }
+  /* overview — swipeable card rail above the product: title + tallest card
+     end at y≈490, so the parked model stays fully visible below it */
+  .overview__grid {
+    display: flex; gap: 12px; margin-top: 28px; align-items: stretch;
+    overflow-x: auto; scroll-snap-type: x mandatory;
+    margin-inline: calc(var(--pad) * -1); padding-inline: var(--pad);
+    scrollbar-width: none; -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .overview__grid::-webkit-scrollbar { display: none; }
+  .note {
+    flex: 0 0 82%; scroll-snap-align: center;
+    padding: 22px 20px; gap: 12px;
+  }
+  .note:hover { transform: none; }
+
+  /* features — sticky card stack: the front card pins under the nav and the
+     next one slides over it; the product stays visible in the lower band.
+     The 56vh gap parks the incoming card just below the viewport edge while
+     the front card is pinned, so card + product share the screen cleanly. */
+  .features { display: block; }
+  .features__rail {
+    display: flex; flex-direction: column;
+    gap: 56vh; padding: 6vh 0 30vh;
+  }
+  .feature-card {
+    position: sticky; top: 84px; flex: none;
+    width: 100%; max-width: none; margin-left: 0;
+    opacity: 1; transform: none;
+    padding: 24px 22px;
+    box-shadow: 0 18px 40px rgba(5, 8, 18, 0.45);
+  }
+  .feature-card:not(.is-active) { border-color: rgba(244, 239, 231, 0.14); }
+  .feature-card h3 { font-size: 1.38rem; }
+
+  /* explode — compact list pinned under the title; everything below y≈470
+     stays clear for the parked model + exploded parts */
+  .explode__sticky { padding-top: 80px; padding-bottom: 16px; justify-content: flex-start; }
+  .explode .section-head { gap: 12px; }
   .explode__list {
-    columns: 1; max-width: min(100%, 440px); font-size: 0.72rem;
-    background: rgba(13, 21, 41, 0.95);
+    columns: 1; max-width: 100%; font-size: 0.66rem; line-height: 1.4;
+    background: #0f1930;
     border: 1px solid var(--cream-faint);
     border-radius: var(--radius);
-    padding: 14px 20px;
+    padding: 8px 16px;
+    margin-top: 12px;
   }
-  .explode__list li { padding: 4.5px 0; }
-  .explode__list li i { margin-right: 10px; }
-  .explode__progress { width: 100%; }
+  .explode__list li { padding: 2px 0; }
+  .explode__list li i { margin-right: 9px; }
+  .explode__progress { width: 100%; margin-top: 10px; }
+
+  /* configurator — compact panel that leaves the product visible below it.
+     The extra bottom breathing room parks the next section heading below the
+     product band while the configurator fills the screen. */
+  .configurator { padding-bottom: 210px; }
+  .configurator .section-head { gap: 12px; }
+  .configurator__panel { margin-top: 16px; padding: 16px 16px 18px; gap: 12px; }
+  .config-group { gap: 9px; }
+  .swatch span { width: 42px; height: 42px; }
+  .config-readout { font-size: 1rem; }
+  .config-group--out .btn { padding: 12px 24px; }
+  .segmented button { padding: 9px 18px; }
 
   /* keep everything inside the frame */
   .section-head__hint { font-size: 0.85rem; }
   .footer__meta { font-size: 0.62rem; }
 
-  /* specs — veil the canvas so counters stay legible over the model */
-  .specs {
-    background: linear-gradient(180deg,
-      rgba(13, 21, 41, 0) 0%,
-      rgba(13, 21, 41, 0.78) 9%,
-      rgba(13, 21, 41, 0.78) 100%);
-  }
+  /* specs — the stage ghosts itself behind the counters (ghostFade in scene.js),
+     so no section gradient is needed here */
 
   /* ── Mobile performance ──────────────────────
      backdrop-filter over the live WebGL canvas forces a full-screen
-     blur readback every frame — the #1 source of scroll jank on phones.
-     Solid fills keep the look, drop the cost. */
+     blur readback every frame — the #1 source of scroll jank on phones. */
   .grain { inset: 0; animation: none; }
   .nav.is-solid { background: rgba(13, 21, 41, 0.97); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .note { background: rgba(17, 27, 51, 0.93); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .feature-card { background: rgba(17, 27, 51, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .configurator__panel { background: rgba(17, 27, 51, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .note { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .feature-card { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .configurator__panel { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
   /* stop iOS Safari zooming the whole page when a field is focused */
   input, textarea, select { font-size: 16px; }
 
   /* burger: 44px+ touch target without moving the lines */
   .nav__burger::after { content: ""; position: absolute; inset: -14px -12px; }
+}
+
+/* narrow phones — the CTA row would wrap the scroll cue onto a second line */
+@media (max-width: 400px) {
+  .hero__scroll { display: none; }
+}
+
+/* short phones (iPhone SE, 640–780px tall Androids) — the parked model sits
+   higher up the viewport here, so compact the hero, exploded list and
+   configurator panel to keep every content band clear of the product. */
+@media (max-width: 860px) and (max-height: 780px) {
+  section { padding-top: 72px; padding-bottom: 72px; }
+  .explode { padding: 0; }
+
+  .hero { padding-top: 68px; }
+  .hero__eyebrow { margin-bottom: 12px; gap: 8px; }
+  .hero__eyebrow .tag--ghost { display: none; }
+  .hero__title { font-size: clamp(2.35rem, 11.5vw, 3.2rem); }
+  .hero__sub { font-size: 0.87rem; line-height: 1.5; margin-top: 12px; }
+  .hero__foot { margin-top: 16px; gap: 12px; }
+  .hero__foot .btn { padding: 12px 22px; }
+  .hero__scroll { display: none; }
+
+  .explode__sticky { padding-top: 66px; padding-bottom: 10px; }
+  .explode .section-head { gap: 6px; }
+  .explode .display { font-size: 1.95rem; }
+  .explode__list { font-size: 0.6rem; line-height: 1.3; padding: 6px 12px; margin-top: 8px; }
+  .explode__list li { padding: 1px 0; }
+  .explode__progress { margin-top: 6px; }
+
+  .configurator { padding-top: 60px; padding-bottom: 180px; }
+  .configurator .section-head { gap: 6px; }
+  .configurator .display { font-size: 1.8rem; }
+  .configurator__panel { margin-top: 10px; padding: 10px 12px 12px; gap: 6px; }
+  .config-group { gap: 5px; }
+  .swatch { gap: 4px; }
+  .swatch span { width: 34px; height: 34px; }
+  .segmented button { padding: 7px 14px; }
+  .config-readout { font-size: 0.9rem; }
+  .config-group--out .btn { padding: 10px 20px; }
 }
 
 /* landscape phones — keep the exploded list inside the short viewport */

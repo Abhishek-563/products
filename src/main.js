@@ -30,15 +30,14 @@ document.querySelectorAll('a[href^="#"]').forEach((a) => {
 
 /* ═══════════ 3D stage ═══════════ */
 /* degrade gracefully where WebGL2 is unavailable — the page must never
-   freeze on the preloader because the renderer threw */
+   freeze on the preloader because the renderer threw.
+   NOTE: no throwaway probe canvas here — probing webgl2 and discarding the
+   canvas leaks a live GL context per load, and Chrome kills the app's real
+   context after ~8 reloads ("canvas vanished" bug). Let initScene() try and
+   fail inside this try/catch instead. */
 let api = { refresh() {}, setFinish() {}, setSize() {} };
 try {
-  const probe = document.createElement('canvas');
-  if (probe.getContext('webgl2')) {
-    api = initScene();
-  } else {
-    document.getElementById('webgl')?.remove();
-  }
+  api = initScene();
 } catch (err) {
   console.warn('3D stage disabled:', err);
   document.getElementById('webgl')?.remove();
