@@ -29,7 +29,20 @@ document.querySelectorAll('a[href^="#"]').forEach((a) => {
 });
 
 /* ═══════════ 3D stage ═══════════ */
-const api = initScene();
+/* degrade gracefully where WebGL2 is unavailable — the page must never
+   freeze on the preloader because the renderer threw */
+let api = { refresh() {}, setFinish() {}, setSize() {} };
+try {
+  const probe = document.createElement('canvas');
+  if (probe.getContext('webgl2')) {
+    api = initScene();
+  } else {
+    document.getElementById('webgl')?.remove();
+  }
+} catch (err) {
+  console.warn('3D stage disabled:', err);
+  document.getElementById('webgl')?.remove();
+}
 
 /* ═══════════ Preloader ═══════════ */
 const preloader = document.getElementById('preloader');

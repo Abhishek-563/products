@@ -47,12 +47,16 @@ export function initScene() {
   const canvas = document.getElementById('webgl');
 
   /* ── Renderer ──────────────────────────────── */
+  /* phones/tablets: cap pixel ratio — full-DPR + MSAA is the single biggest GPU cost */
+  const coarse = window.matchMedia('(max-width: 860px), (pointer: coarse)').matches;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  /* iOS kills WebGL contexts under memory pressure — allow restore instead of a dead canvas */
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 60);
@@ -83,7 +87,7 @@ export function initScene() {
   scene.add(root);
 
   /* ── Ambient dust particles ────────────────── */
-  const dustCount = 260;
+  const dustCount = coarse ? 110 : 260;
   const dustPos = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
     dustPos[i * 3] = (Math.random() - 0.5) * 22;
@@ -212,6 +216,7 @@ export function initScene() {
   const proj = new THREE.Vector3();
 
   /* ── Canvas fade before solid sections ─────── */
+  let renderOn = true;
   const servicesEl = document.querySelector('.services');
   if (servicesEl) {
     ScrollTrigger.create({
@@ -219,7 +224,10 @@ export function initScene() {
       start: 'top 95%',
       end: 'top 45%',
       scrub: true,
-      onUpdate: (self) => { canvas.style.opacity = String(1 - self.progress); },
+      onUpdate: (self) => {
+        canvas.style.opacity = String(1 - self.progress);
+        renderOn = self.progress < 0.999; /* stop drawing once the canvas is invisible */
+      },
     });
   }
 
@@ -303,7 +311,7 @@ export function initScene() {
       });
     }
 
-    renderer.render(scene, camera);
+    if (renderOn) renderer.render(scene, camera);
   }
 
   /* base-position helper (memoised on mesh) */
@@ -315,12 +323,18 @@ export function initScene() {
   tick();
 
   /* ── Resize ────────────────────────────────── */
+  /* debounced: iOS fires resize on every URL-bar collapse mid-scroll —
+     an instant ScrollTrigger.refresh() there is the classic "scroll is lagging" bug */
+  let resizeTimer = 0;
   window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    ScrollTrigger.refresh();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, coarse ? 1.5 : 2));
+      ScrollTrigger.refresh();
+    }, 180);
   });
 
   /* ═══════════ Public API ═══════════ */

@@ -41,6 +41,7 @@ body {
   font-size: clamp(15px, 1.05vw, 17px);
   line-height: 1.6;
   overflow-x: hidden;
+  overscroll-behavior: none;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -152,6 +153,7 @@ button { background: none; border: 0; cursor: pointer; }
 }
 .nav.is-solid {
   background: rgba(13, 21, 41, 0.72);
+  -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   padding-top: 12px; padding-bottom: 12px;
   border-bottom: 1px solid var(--cream-faint);
@@ -236,6 +238,7 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
 
 /* ═══════════ HERO ═══════════ */
 .hero {
+  min-height: 100vh;
   min-height: 100svh;
   display: flex; flex-direction: column; justify-content: flex-start;
   padding-top: clamp(116px, 15vh, 150px);
@@ -277,7 +280,9 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
 }
 .note {
   padding: 30px 26px; border: 1px solid var(--cream-faint); border-radius: var(--radius);
-  background: rgba(17, 27, 51, 0.5); backdrop-filter: blur(8px);
+  background: rgba(17, 27, 51, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   display: grid; gap: 16px; align-content: start;
   transition: border-color 0.4s, transform 0.5s var(--ease);
 }
@@ -290,7 +295,9 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
 .features__rail { display: grid; gap: clamp(40px, 34vh, 300px); padding: 10vh 0 30vh; }
 .feature-card {
   max-width: 400px; padding: 28px; border-radius: var(--radius);
-  background: rgba(17, 27, 51, 0.62); backdrop-filter: blur(10px);
+  background: rgba(17, 27, 51, 0.62);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--cream-faint);
   opacity: 0.55; transform: translateX(24px);
   transition: opacity 0.5s var(--ease), transform 0.5s var(--ease), border-color 0.5s;
@@ -330,7 +337,9 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
 /* ═══════════ EXPLODE ═══════════ */
 .explode { height: 340vh; padding: 0; background: transparent; }
 .explode__sticky {
-  position: sticky; top: 0; height: 100svh;
+  position: sticky; top: 0;
+  height: 100vh;
+  height: 100svh;
   padding: clamp(90px, 14vh, 150px) var(--pad) 60px;
   display: flex; flex-direction: column; justify-content: space-between;
 }
@@ -355,7 +364,9 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
   gap: clamp(24px, 3vw, 50px);
   padding: clamp(26px, 3vw, 44px);
   border: 1px solid var(--cream-faint); border-radius: calc(var(--radius) + 6px);
-  background: rgba(17, 27, 51, 0.6); backdrop-filter: blur(12px);
+  background: rgba(17, 27, 51, 0.6);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   max-width: 980px;
 }
 .config-group { display: grid; gap: 16px; align-content: start; }
@@ -568,11 +579,9 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
   .explode .display { font-size: clamp(2rem, 7.6vw, 2.9rem); }
   .explode__list {
     columns: 1; max-width: min(100%, 440px); font-size: 0.72rem;
-    background: rgba(13, 21, 41, 0.78);
+    background: rgba(13, 21, 41, 0.95);
     border: 1px solid var(--cream-faint);
     border-radius: var(--radius);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
     padding: 14px 20px;
   }
   .explode__list li { padding: 4.5px 0; }
@@ -590,6 +599,31 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
       rgba(13, 21, 41, 0.78) 9%,
       rgba(13, 21, 41, 0.78) 100%);
   }
+
+  /* ── Mobile performance ──────────────────────
+     backdrop-filter over the live WebGL canvas forces a full-screen
+     blur readback every frame — the #1 source of scroll jank on phones.
+     Solid fills keep the look, drop the cost. */
+  .grain { inset: 0; animation: none; }
+  .nav.is-solid { background: rgba(13, 21, 41, 0.97); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .note { background: rgba(17, 27, 51, 0.93); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .feature-card { background: rgba(17, 27, 51, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .configurator__panel { background: rgba(17, 27, 51, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+  /* stop iOS Safari zooming the whole page when a field is focused */
+  input, textarea, select { font-size: 16px; }
+
+  /* burger: 44px+ touch target without moving the lines */
+  .nav__burger::after { content: ""; position: absolute; inset: -14px -12px; }
+}
+
+/* landscape phones — keep the exploded list inside the short viewport */
+@media (max-width: 860px) and (max-height: 500px) {
+  .explode__sticky { padding-top: 62px; padding-bottom: 14px; }
+  .explode .display { font-size: 1.7rem; }
+  .explode__list { font-size: 0.62rem; padding: 8px 14px; }
+  .explode__list li { padding: 2px 0; }
+  .hero { padding-top: 84px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }
