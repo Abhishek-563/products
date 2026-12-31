@@ -1,0 +1,331 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { buildMeter } from './meter.js';
+
+gsap.registerPlugin(ScrollTrigger);
+
+/* ═══════════════════════════════════════════════
+   Stage · camera rig · scroll choreography
+   ═══════════════════════════════════════════════ */
+
+const HOTSPOT_LABELS = [
+  'IP68 SHELL',
+  'AUTO-READ LCD',
+  'NB-IoT ANTENNA',
+  'BRONZE BODY · DN15–50',
+  'PULSE / MODBUS',
+];
+
+const STATES = {
+  hero:     { cam: [0.4, 1.05, 5.9],  look: [0.3, 0.6, 0],    model: [1.5, 0, 0],    rotY: -0.35 },
+  overview: { cam: [2.5, 1.35, 5.4],  look: [2.05, 0.6, 0],   model: [2.05, -0.1, 0], rotY: 0.55 },
+  features: { cam: [-1.5, 1.0, 4.9],  look: [-1.5, 0.66, 0],  model: [-1.5, 0, 0],   rotY: 0.18 },
+  explode:  { cam: [0.6, 1.7, 8.0],   look: [0.6, 0.95, 0],   model: [2.3, -0.15, 0], rotY: -0.25 },
+  config:   { cam: [1.4, 1.3, 6.4],   look: [1.4, 0.7, 0],    model: [2.6, 0.35, 0],  rotY: 1.05 },
+  specs:    { cam: [0, 1.9, 7.4],     look: [0, 0.9, 0],      model: [0, 0.5, -2.6], rotY: 2.2 },
+};
+
+const ORDER = ['hero', 'overview', 'features', 'explode', 'config', 'specs'];
+
+const lerpArr = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+export function initScene() {
+  const canvas = document.getElementById('webgl');
+
+  /* ── Renderer ──────────────────────────────── */
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.2;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 60);
+  camera.position.set(...STATES.hero.cam);
+
+  /* ── Environment & lights ──────────────────── */
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  const key = new THREE.DirectionalLight(0xffffff, 3.2);
+  key.position.set(3.5, 5, 4);
+  scene.add(key);
+
+  const rim = new THREE.DirectionalLight(0xff5a4a, 2.8);
+  rim.position.set(-4, 2.4, -3.5);
+  scene.add(rim);
+
+  const fill = new THREE.DirectionalLight(0x8fb4ff, 1.0);
+  fill.position.set(-2, -1, 3);
+  scene.add(fill);
+
+  scene.add(new THREE.HemisphereLight(0x9fb6e8, 0x0a0f1c, 0.75));
+
+  /* ── Model ─────────────────────────────────── */
+  const { group: meter, parts, anchors, mats, shadowMat } = buildMeter();
+  const root = new THREE.Group();
+  root.add(meter);
+  scene.add(root);
+
+  /* ── Ambient dust particles ────────────────── */
+  const dustCount = 260;
+  const dustPos = new Float32Array(dustCount * 3);
+  for (let i = 0; i < dustCount; i++) {
+    dustPos[i * 3] = (Math.random() - 0.5) * 22;
+    dustPos[i * 3 + 1] = Math.random() * 9 - 1.5;
+    dustPos[i * 3 + 2] = (Math.random() - 0.5) * 14 - 2;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+    color: 0xf4efe7, size: 0.022, transparent: true, opacity: 0.35, depthWrite: false,
+  }));
+  scene.add(dust);
+
+  /* ── Rig state (damped) ────────────────────── */
+  const v3 = (a) => new THREE.Vector3(...a);
+  const xScale = () => (window.innerWidth < 900 ? 0.12 : window.innerWidth < 1080 ? 0.75 : 1);
+  const zOffset = () => (window.innerWidth < 900 ? 1.9 : 0);
+  const scaled = (s) => {
+    const mx = xScale(), zo = zOffset();
+    return {
+      cam: [s.cam[0] * mx, s.cam[1], s.cam[2] + zo],
+      look: [s.look[0] * mx, s.look[1], s.look[2]],
+      model: [s.model[0] * mx, s.model[1], s.model[2]],
+      rotY: s.rotY,
+    };
+  };
+  const H = scaled(STATES.hero);
+  const target = { cam: v3(H.cam), look: v3(H.look), model: v3(H.model), rotY: H.rotY };
+  const current = { cam: target.cam.clone(), look: target.look.clone(), model: target.model.clone(), rotY: target.rotY };
+  camera.position.copy(target.cam);
+  let explodeP = 0, configP = 0, explodeTarget = 0;
+
+  /* ── Section transitions ───────────────────── */
+  ORDER.slice(1).forEach((name, i) => {
+    const prev = ORDER[i];
+    const el = document.querySelector(`[data-scene="${name}"]`);
+    if (!el) return;
+    ScrollTrigger.create({
+      trigger: el,
+      start: 'top bottom',
+      end: 'top top',
+      scrub: true,
+      onUpdate: (self) => {
+        const p = self.progress;
+        const a = scaled(STATES[prev]), b = scaled(STATES[name]);
+        target.cam.set(...lerpArr(a.cam, b.cam, p));
+        target.look.set(...lerpArr(a.look, b.look, p));
+        target.model.set(...lerpArr(a.model, b.model, p));
+        target.rotY = a.rotY + (b.rotY - a.rotY) * p;
+      },
+    });
+  });
+
+  /* ── Explode choreography ──────────────────── */
+  const explodeEl = document.querySelector('.explode');
+  const configEl = document.querySelector('.configurator');
+  const explodeBar = document.getElementById('explodeBar');
+  const explodeItems = [...document.querySelectorAll('.explode__list li')];
+
+  if (explodeEl) {
+    ScrollTrigger.create({
+      trigger: explodeEl,
+      start: 'top top',
+      end: 'bottom bottom',
+      scrub: true,
+      onUpdate: (self) => { explodeP = self.progress; updateExplode(); },
+    });
+  }
+  if (configEl) {
+    ScrollTrigger.create({
+      trigger: configEl,
+      start: 'top bottom',
+      end: 'top 35%',
+      scrub: true,
+      onUpdate: (self) => { configP = self.progress; updateExplode(); },
+    });
+  }
+
+  function updateExplode() {
+    explodeTarget = explodeP * (1 - configP);
+    if (explodeBar) explodeBar.style.width = `${(explodeP * 100).toFixed(1)}%`;
+    explodeItems.forEach((li, i) => li.classList.toggle('is-lit', explodeP * explodeItems.length > i + 0.4));
+  }
+
+  /* ── Hotspots ──────────────────────────────── */
+  const hotspotsWrap = document.getElementById('hotspots');
+  const hotspotEls = HOTSPOT_LABELS.map((label, i) => {
+    const el = document.createElement('div');
+    el.className = 'hotspot';
+    el.dataset.index = i;
+    el.innerHTML = `<span class="hotspot__pulse"></span><span class="hotspot__label">${label}</span>`;
+    hotspotsWrap.appendChild(el);
+    return el;
+  });
+  const anchorList = [anchors.shell, anchors.lcd, anchors.antenna, anchors.body, anchors.tail];
+  let hotspotsVisible = false;
+
+  const featuresEl = document.querySelector('.features');
+  if (featuresEl) {
+    ScrollTrigger.create({
+      trigger: featuresEl,
+      start: 'top 65%',
+      end: 'bottom 45%',
+      onToggle: (self) => {
+        hotspotsVisible = self.isActive;
+        hotspotEls.forEach((el) => el.classList.toggle('is-visible', self.isActive));
+      },
+    });
+  }
+
+  /* feature card ↔ hotspot sync */
+  document.querySelectorAll('.feature-card').forEach((card, i) => {
+    ScrollTrigger.create({
+      trigger: card,
+      start: 'top 72%',
+      end: 'bottom 40%',
+      onToggle: (self) => {
+        card.classList.toggle('is-active', self.isActive);
+        hotspotEls[i]?.classList.toggle('is-active', self.isActive);
+      },
+    });
+  });
+
+  const proj = new THREE.Vector3();
+
+  /* ── Canvas fade before solid sections ─────── */
+  const servicesEl = document.querySelector('.services');
+  if (servicesEl) {
+    ScrollTrigger.create({
+      trigger: servicesEl,
+      start: 'top 95%',
+      end: 'top 45%',
+      scrub: true,
+      onUpdate: (self) => { canvas.style.opacity = String(1 - self.progress); },
+    });
+  }
+
+  /* ── Pointer parallax ──────────────────────── */
+  const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+  window.addEventListener('pointermove', (e) => {
+    mouse.tx = (e.clientX / window.innerWidth - 0.5) * 2;
+    mouse.ty = (e.clientY / window.innerHeight - 0.5) * 2;
+  }, { passive: true });
+
+  /* ── Explode application ───────────────────── */
+  const partList = Object.values(parts);
+  const EXPLODE_SPREAD = 0.82;
+  const tmp = new THREE.Vector3();
+
+  /* ── Render loop ───────────────────────────── */
+  const clock = new THREE.Clock();
+  let raf;
+
+  function tick() {
+    raf = requestAnimationFrame(tick);
+    const dt = Math.min(clock.getDelta(), 0.05);
+    const t = clock.elapsedTime;
+    const damp = THREE.MathUtils.damp;
+
+    // camera + model damping
+    current.cam.x = damp(current.cam.x, target.cam.x, 3.2, dt);
+    current.cam.y = damp(current.cam.y, target.cam.y, 3.2, dt);
+    current.cam.z = damp(current.cam.z, target.cam.z, 3.2, dt);
+    current.look.x = damp(current.look.x, target.look.x, 3.4, dt);
+    current.look.y = damp(current.look.y, target.look.y, 3.4, dt);
+    current.look.z = damp(current.look.z, target.look.z, 3.4, dt);
+    current.model.x = damp(current.model.x, target.model.x, 3.0, dt);
+    current.model.y = damp(current.model.y, target.model.y, 3.0, dt);
+    current.model.z = damp(current.model.z, target.model.z, 3.0, dt);
+    current.rotY = damp(current.rotY, target.rotY, 3.0, dt);
+
+    // pointer easing
+    mouse.x = damp(mouse.x, mouse.tx, 4, dt);
+    mouse.y = damp(mouse.y, mouse.ty, 4, dt);
+
+    // explode easing
+    const ex = damp(parseFloat(meter.userData.explode ?? 0), explodeTarget, 6, dt);
+    meter.userData.explode = ex;
+    partList.forEach(({ group, meshes }) => {
+      group.position.set(0, 0, 0);
+      meshes.forEach(({ mesh, dir }) => {
+        tmp.copy(dir).multiplyScalar(ex * EXPLODE_SPREAD);
+        mesh.position.copy(tmp.add(basePos(mesh)));
+      });
+    });
+    // simpler: store base positions once
+    shadowMat.opacity = 0.5 * (1 - clamp01(ex * 1.4));
+
+    // idle float + parallax rotation
+    root.position.set(current.model.x, current.model.y + Math.sin(t * 0.8) * 0.05, current.model.z);
+    root.rotation.y = current.rotY + mouse.x * 0.14 + Math.sin(t * 0.5) * 0.03;
+    root.rotation.x = -mouse.y * 0.06;
+
+    camera.position.set(
+      current.cam.x + mouse.x * 0.18,
+      current.cam.y - mouse.y * 0.14,
+      current.cam.z
+    );
+    camera.lookAt(current.look);
+
+    dust.rotation.y = t * 0.012;
+
+    // hotspots projection
+    if (hotspotsVisible) {
+      const w = window.innerWidth, h = window.innerHeight;
+      hotspotEls.forEach((el, i) => {
+        const a = anchorList[i];
+        if (!a) return;
+        a.getWorldPosition(proj);
+        proj.project(camera);
+        const x = (proj.x * 0.5 + 0.5) * w;
+        const y = (-proj.y * 0.5 + 0.5) * h;
+        el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        el.style.visibility = proj.z > 1 ? 'hidden' : 'visible';
+      });
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  /* base-position helper (memoised on mesh) */
+  function basePos(mesh) {
+    if (!mesh.userData.__base) mesh.userData.__base = mesh.position.clone();
+    return mesh.userData.__base;
+  }
+
+  tick();
+
+  /* ── Resize ────────────────────────────────── */
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    ScrollTrigger.refresh();
+  });
+
+  /* ═══════════ Public API ═══════════ */
+  const FINISHES = {
+    navy: 0x2a4378,
+    red: 0xd42a2a,
+    steel: 0x9aa6b8,
+  };
+
+  return {
+    setFinish(name) {
+      const c = new THREE.Color(FINISHES[name] ?? FINISHES.navy);
+      gsap.to(mats.shell.color, { r: c.r, g: c.g, b: c.b, duration: 0.8, ease: 'power3.out' });
+      gsap.to(mats.shell, { metalness: name === 'steel' ? 0.95 : 0.55, roughness: name === 'steel' ? 0.22 : 0.32, duration: 0.8 });
+    },
+    setSize(scale) {
+      gsap.to(root.scale, { x: scale, y: scale, z: scale, duration: 0.9, ease: 'power3.out' });
+    },
+    refresh: () => ScrollTrigger.refresh(),
+  };
+}
