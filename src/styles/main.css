@@ -27,6 +27,10 @@ html { scroll-behavior: auto; }
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 
+/* ── Hidden scrollbar (kept scrollable) ──────── */
+html { scrollbar-width: none; -ms-overflow-style: none; }
+html::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
 body {
   background:
     radial-gradient(120% 85% at 68% 38%, #1a2949 0%, #121c36 45%, var(--navy) 78%),
@@ -207,6 +211,7 @@ button { background: none; border: 0; cursor: pointer; }
   display: inline-flex; align-items: center; gap: 10px;
   font-size: 0.76rem; letter-spacing: 0.16em; text-transform: uppercase;
   padding: 15px 30px; border-radius: 999px; overflow: hidden; position: relative;
+  white-space: nowrap;
   transition: color 0.4s var(--ease), border-color 0.4s, transform 0.4s var(--ease);
 }
 .btn span { position: relative; z-index: 1; }
@@ -547,8 +552,44 @@ section { position: relative; z-index: 4; padding: clamp(90px, 12vh, 160px) var(
   .nav__links, .nav__cta { display: none; }
   .nav__burger { display: block; }
   .contact { grid-template-columns: 1fr; }
-  .explode__list { columns: 1; font-size: 0.76rem; }
-  .hero__title { font-size: clamp(3rem, 15vw, 5.5rem); }
+
+  /* cards are full-width here — projected dots would only land behind them */
+  .hotspot { display: none; }
+
+  /* hero — copy up top, product shot lives below it */
+  .hero { padding-top: clamp(96px, 13vh, 130px); }
+  .hero__title { font-size: clamp(2.9rem, 13.5vw, 5rem); }
+  .hero__sub { font-size: 0.95rem; margin-top: 18px; }
+  .hero__foot { gap: 18px; margin-top: 26px; }
+  .hero__foot .btn { padding: 13px 24px; font-size: 0.7rem; }
+
+  /* explode — glass list so the parts never eat the text */
+  .explode__sticky { padding-top: 84px; padding-bottom: 30px; }
+  .explode .display { font-size: clamp(2rem, 7.6vw, 2.9rem); }
+  .explode__list {
+    columns: 1; max-width: min(100%, 440px); font-size: 0.72rem;
+    background: rgba(13, 21, 41, 0.78);
+    border: 1px solid var(--cream-faint);
+    border-radius: var(--radius);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 14px 20px;
+  }
+  .explode__list li { padding: 4.5px 0; }
+  .explode__list li i { margin-right: 10px; }
+  .explode__progress { width: 100%; }
+
+  /* keep everything inside the frame */
+  .section-head__hint { font-size: 0.85rem; }
+  .footer__meta { font-size: 0.62rem; }
+
+  /* specs — veil the canvas so counters stay legible over the model */
+  .specs {
+    background: linear-gradient(180deg,
+      rgba(13, 21, 41, 0) 0%,
+      rgba(13, 21, 41, 0.78) 9%,
+      rgba(13, 21, 41, 0.78) 100%);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001s !important; transition-duration: 0.001s !important; }

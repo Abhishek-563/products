@@ -29,6 +29,17 @@ const STATES = {
 
 const ORDER = ['hero', 'overview', 'features', 'explode', 'config', 'specs'];
 
+/* Phone-framed states (<900px): composed for a narrow portrait viewport —
+   copy owns the top, the product owns the bottom. */
+const MOBILE_STATES = {
+  hero:     { cam: [0.3, 1.0, 8.4],   look: [0.2, 0.2, 0],    model: [0.5, -1.62, 0],  rotY: -0.45 },
+  overview: { cam: [0.5, 1.25, 8.8],  look: [0.35, 0.5, 0],   model: [0.55, -0.35, 0], rotY: 0.55 },
+  features: { cam: [-0.5, 1.05, 8.4], look: [-0.4, 0.5, 0],   model: [-0.5, -0.15, 0], rotY: 0.18 },
+  explode:  { cam: [0.3, 1.6, 10.6],  look: [0.3, 1.1, 0],    model: [0.35, 0.5, 0],   rotY: -0.25 },
+  config:   { cam: [0.55, 1.2, 8.8],  look: [0.5, 0.6, 0],    model: [0.6, 0.25, 0],   rotY: 1.05 },
+  specs:    { cam: [0, 1.7, 10.0],    look: [0, 0.9, 0],      model: [0, 0.45, -2.4],  rotY: 2.2 },
+};
+
 const lerpArr = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
@@ -88,18 +99,20 @@ export function initScene() {
 
   /* ── Rig state (damped) ────────────────────── */
   const v3 = (a) => new THREE.Vector3(...a);
-  const xScale = () => (window.innerWidth < 900 ? 0.12 : window.innerWidth < 1080 ? 0.75 : 1);
-  const zOffset = () => (window.innerWidth < 900 ? 1.9 : 0);
-  const scaled = (s) => {
-    const mx = xScale(), zo = zOffset();
+  const scaled = (s, name) => {
+    if (window.innerWidth < 900 && MOBILE_STATES[name]) {
+      const m = MOBILE_STATES[name];
+      return { cam: m.cam.slice(), look: m.look.slice(), model: m.model.slice(), rotY: m.rotY };
+    }
+    const mx = window.innerWidth < 1080 ? 0.75 : 1;
     return {
-      cam: [s.cam[0] * mx, s.cam[1], s.cam[2] + zo],
+      cam: [s.cam[0] * mx, s.cam[1], s.cam[2]],
       look: [s.look[0] * mx, s.look[1], s.look[2]],
       model: [s.model[0] * mx, s.model[1], s.model[2]],
       rotY: s.rotY,
     };
   };
-  const H = scaled(STATES.hero);
+  const H = scaled(STATES.hero, 'hero');
   const target = { cam: v3(H.cam), look: v3(H.look), model: v3(H.model), rotY: H.rotY };
   const current = { cam: target.cam.clone(), look: target.look.clone(), model: target.model.clone(), rotY: target.rotY };
   camera.position.copy(target.cam);
@@ -117,7 +130,7 @@ export function initScene() {
       scrub: true,
       onUpdate: (self) => {
         const p = self.progress;
-        const a = scaled(STATES[prev]), b = scaled(STATES[name]);
+        const a = scaled(STATES[prev], prev), b = scaled(STATES[name], name);
         target.cam.set(...lerpArr(a.cam, b.cam, p));
         target.look.set(...lerpArr(a.look, b.look, p));
         target.model.set(...lerpArr(a.model, b.model, p));
